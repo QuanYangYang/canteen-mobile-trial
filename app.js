@@ -8,7 +8,7 @@
   const BRAND_ORG = '武汉大功率机车检修段';
   const BRAND_PRODUCT = '食堂收货管理系统M1';
   const APP_NAME = BRAND_ORG + BRAND_PRODUCT;
-  const APP_VERSION = '20261220074548-fb87b85f';
+  const APP_VERSION = '20261220083637-0d7244ef';
   const VERSION_URL = 'version.json';
   const DB_NAME = 'canteen_mobile';
   const DB_VERSION = 2;
@@ -742,7 +742,6 @@
       const photos = i.photoCount || 0;
       const price = Number(i.price || 0);
       const zeroPrice = !(price > 0);
-      const aliases = Array.isArray(i.aliases) ? i.aliases : [];
       return `
         <article class="item ${itemDone(i) ? 'done' : ''} ${i.short ? 'short' : ''} ${zeroPrice && !i.short ? 'price-zero' : ''}" data-id="${i.id}">
           <div class="item-head">
@@ -763,9 +762,7 @@
             </button>
           </div>
           ${i.receiveRemark ? `<div class="remark-preview ${i.short ? 'amber' : ''}">${esc(i.receiveRemark)}</div>` : ''}
-          ${aliases.length ? `<div class="alias-preview"><b>别名</b> · ${esc(aliases.join('、'))}</div>` : ''}
           <div class="item-actions">
-            <button class="btn small secondary" data-action="alias" data-id="${i.id}">别名${aliases.length ? ' ✓' : ''}</button>
             <button class="btn small secondary" data-action="remark" data-id="${i.id}">备注${i.receiveRemark ? ' ✓' : ''}</button>
             ${zeroPrice && !i.short ? `<button class="btn small primary" data-action="price" data-id="${i.id}">补录单价</button>` : ''}
           </div>
@@ -782,11 +779,11 @@
         <div class="receive-time-row"><span>收货时间 <strong>${formatPhotoTime(t.timeToken)}</strong></span><button class="link-btn" data-action="edit-time">修改</button></div>
       </div>
       <div class="toolbar">
-        <div class="search"><span>⌕</span><input id="search" type="search" placeholder="品名 / 首字母 / 别名 / 编号" value="${esc(state.search)}" aria-label="搜索货品"></div>
+        <div class="search"><span>⌕</span><input id="search" type="search" placeholder="品名 / 编号 / 首字母" value="${esc(state.search)}" aria-label="搜索货品"></div>
       </div>
       ${pending.length ? `<div class="group-title">待处理 ${pending.length}</div><div class="list">${pending.map(itemHtml).join('')}</div>` : ''}
       ${done.length ? `<div class="group-title">已完成 ${done.length}</div><div class="list">${done.map(itemHtml).join('')}</div>` : ''}
-      ${!visible.length ? '<div class="empty"><div class="big">⌕</div>没有匹配的货品<p class="small muted" style="margin:8px 0 0">可试品名、编号或拼音首字母；常用叫法可点货品下的“别名”。</p></div>' : ''}
+      ${!visible.length ? '<div class="empty"><div class="big">⌕</div>没有匹配的货品<p class="small muted" style="margin:8px 0 0">可试品名、编号或拼音首字母。</p></div>' : ''}
       <div class="bottom-bar"><div class="bottom-inner">
         <button class="btn primary block" data-action="submit" ${allDone() ? '' : 'disabled'}>完成收货${allDone() ? '' : `（还差 ${state.items.length - doneCount()} 项）`}</button>
       </div></div>`;
@@ -1015,23 +1012,6 @@
       $('#price-calc-amount').textContent = '¥' + round2(qty * value).toFixed(2);
     };
     input.addEventListener('input', update);
-    setTimeout(() => input.focus(), 80);
-  }
-  function openAlias(itemId) {
-    const item = getItem(itemId);
-    if (!item || !window.CanteenSearch) return;
-    const aliases = window.CanteenSearch.aliasesOf(item);
-    showModal(`
-      <h2>搜索别名</h2>
-      <p class="muted">${esc(item.name)} · 序号 ${esc(item.lineNo)}</p>
-      <p class="small muted" style="margin-top:8px">填你平时对它的叫法。以后搜这个叫法，或它的拼音首字母，都能找到。</p>
-      <div class="field" style="margin-top:12px"><label for="alias-input">别名（多个用空格或逗号隔开）</label><input id="alias-input" maxlength="400" value="${esc(aliases.join(' '))}" placeholder="如：番茄、土豆" autocomplete="off"></div>
-      <div class="notice">最多 ${window.CanteenSearch.MAX_ALIASES} 个，每个最多 ${window.CanteenSearch.MAX_ALIAS_LENGTH} 个字。只存于本机，不写入导出表；清空后保存即删除。</div>
-      <div class="modal-actions">
-        <button class="btn secondary" data-action="close-modal">取消</button>
-        <button class="btn primary" data-action="save-alias" data-id="${item.id}">保存</button>
-      </div>`);
-    const input = $('#alias-input');
     setTimeout(() => input.focus(), 80);
   }
   function openShortList() {
@@ -2157,10 +2137,6 @@
       if (item) openRemark(id);
       return;
     }
-    if (action === 'alias') {
-      if (getItem(id)) openAlias(id);
-      return;
-    }
     if (action === 'price') {
       if (getItem(id)) openPrice(id);
       return;
@@ -2189,23 +2165,6 @@
       closeModal();
       render();
       toast('备注已保存');
-      return;
-    }
-    if (action === 'save-alias') {
-      const item = getItem(id);
-      if (!item || !window.CanteenSearch) return;
-      const parsed = window.CanteenSearch.normalizeAliases($('#alias-input').value);
-      if (parsed.dropped.length && !parsed.aliases.length) {
-        toast(`别名最多 ${window.CanteenSearch.MAX_ALIASES} 个，每个最多 ${window.CanteenSearch.MAX_ALIAS_LENGTH} 个字`, 3600);
-        return;
-      }
-      if (parsed.aliases.length) item.aliases = parsed.aliases;
-      else delete item.aliases;
-      await persist();
-      closeModal();
-      render();
-      if (parsed.dropped.length) toast(`已保存 ${parsed.aliases.length} 个；其余 ${parsed.dropped.length} 个超出数量或字数，未保存`, 4200);
-      else toast(parsed.aliases.length ? `已保存 ${parsed.aliases.length} 个搜索别名` : '已清除搜索别名');
       return;
     }
     if (action === 'toggle-short') {

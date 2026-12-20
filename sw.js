@@ -1,5 +1,5 @@
 /* 离线缓存：应用壳 + 本地 vendor；不缓存任何业务数据。 */
-const CACHE = 'canteen-mobile-20261220074548-fb87b85f';
+const CACHE = 'canteen-mobile-20261220083637-0d7244ef';
 const ASSETS = [
   './',
   './index.html',
