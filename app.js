@@ -8,7 +8,7 @@
   const BRAND_ORG = '武汉大功率机车检修段';
   const BRAND_PRODUCT = '食堂收货管理系统M1';
   const APP_NAME = BRAND_ORG + BRAND_PRODUCT;
-  const APP_VERSION = '20261220083637-0d7244ef';
+  const APP_VERSION = '20261220085549-18ed6ccc';
   const VERSION_URL = 'version.json';
   const DB_NAME = 'canteen_mobile';
   const DB_VERSION = 2;
@@ -61,6 +61,7 @@
     view: 'home',
     selectedId: null,
     search: '',
+    listScrollY: null,
     lastZip: null,
     lastZipc: null,
     zipName: '',
@@ -729,6 +730,11 @@
       <p class="small muted" style="text-align:center">${isFile ? '离线单文件版：不需要网站，也不需要联网；请及时导出收货包。' : storageIssue ? '本地存储未启用：请保持页面打开，导出后再关闭。' : 'iPhone 可“添加到主屏幕”。'}</p>`;
   }
 
+  function restoreListScroll() {
+    if (!Number.isFinite(state.listScrollY)) return;
+    window.scrollTo(0, state.listScrollY);
+  }
+
   function renderList(view) {
     const t = state.task;
     if (!t) { state.view = 'home'; render(); return; }
@@ -778,13 +784,13 @@
         <div class="progress"><i style="width:${p.pct}%"></i></div>
         <div class="receive-time-row"><span>收货时间 <strong>${formatPhotoTime(t.timeToken)}</strong></span><button class="link-btn" data-action="edit-time">修改</button></div>
       </div>
-      <div class="toolbar">
-        <div class="search"><span>⌕</span><input id="search" type="search" placeholder="品名 / 编号 / 首字母" value="${esc(state.search)}" aria-label="搜索货品"></div>
-      </div>
       ${pending.length ? `<div class="group-title">待处理 ${pending.length}</div><div class="list">${pending.map(itemHtml).join('')}</div>` : ''}
       ${done.length ? `<div class="group-title">已完成 ${done.length}</div><div class="list">${done.map(itemHtml).join('')}</div>` : ''}
       ${!visible.length ? '<div class="empty"><div class="big">⌕</div>没有匹配的货品<p class="small muted" style="margin:8px 0 0">可试品名、编号或拼音首字母。</p></div>' : ''}
-      <div class="bottom-bar"><div class="bottom-inner">
+      <div class="bottom-bar list-dock"><div class="bottom-inner">
+        <div class="toolbar">
+          <div class="search"><span>⌕</span><input id="search" type="search" placeholder="品名 / 编号 / 首字母" value="${esc(state.search)}" aria-label="搜索货品"></div>
+        </div>
         <button class="btn primary block" data-action="submit" ${allDone() ? '' : 'disabled'}>完成收货${allDone() ? '' : `（还差 ${state.items.length - doneCount()} 项）`}</button>
       </div></div>`;
   }
@@ -2122,9 +2128,10 @@
     }
     if (action === 'close-modal' || action === 'modal-backdrop') { closeModal(); return; }
     if (action === 'resume' || action === 'open-export') { state.view = action === 'open-export' ? 'export' : 'list'; render(); return; }
-    if (action === 'back-list') { state.view = 'list'; render(); return; }
+    if (action === 'back-list') { state.view = 'list'; render(); restoreListScroll(); return; }
     if (action === 'open-photos') {
       const startCamera = el.dataset.camera === '1';
+      state.listScrollY = Math.max(0, window.scrollY || 0);
       state.selectedId = id || el.dataset.id;
       if (!getItem(state.selectedId)) return;
       state.view = 'photos';
@@ -2189,7 +2196,8 @@
       state.search = '';
       render();
       const search = $('#search');
-      if (search) search.focus();
+      if (search) search.focus({ preventScroll: true });
+      restoreListScroll();
       return;
     }
     if (action === 'submit') { openSubmit(); return; }
@@ -2268,15 +2276,17 @@
       const pos = e.target.selectionStart;
       render();
       const s = $('#search');
-      if (s) { s.focus(); s.setSelectionRange(pos, pos); }
+      if (s) { s.focus({ preventScroll: true }); s.setSelectionRange(pos, pos); }
     }
   });
 
   $('#back-btn').addEventListener('click', () => {
+    const restoreScroll = state.view === 'photos';
     if (state.view === 'photos') state.view = 'list';
     else if (state.view === 'export') state.view = state.task && state.task.status === 'submitted' ? 'home' : 'list';
     else state.view = 'home';
     render();
+    if (restoreScroll) restoreListScroll();
   });
   $('#file-note').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; importNoteFile(f); });
   $('#file-zip').addEventListener('change', (e) => { const f = e.target.files[0]; e.target.value = ''; restoreZip(f); });
