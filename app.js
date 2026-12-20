@@ -8,7 +8,7 @@
   const BRAND_ORG = '武汉大功率机车检修段';
   const BRAND_PRODUCT = '食堂收货管理系统M1';
   const APP_NAME = BRAND_ORG + BRAND_PRODUCT;
-  const APP_VERSION = '20261220085549-18ed6ccc';
+  const APP_VERSION = '20261220094936-42e8d847';
   const VERSION_URL = 'version.json';
   const DB_NAME = 'canteen_mobile';
   const DB_VERSION = 2;
@@ -62,6 +62,7 @@
     selectedId: null,
     search: '',
     listScrollY: null,
+    searchScrollY: null,
     lastZip: null,
     lastZipc: null,
     zipName: '',
@@ -605,6 +606,7 @@
     else if (state.view === 'export') renderExport(view);
     else { state.view = 'home'; renderHome(view); }
     if (!$('#update-bar')?.hidden && canAutoReload()) scheduleUpdateReload();
+    syncKeyboardInset();
   }
 
   function renderSetup(view) {
@@ -730,9 +732,46 @@
       <p class="small muted" style="text-align:center">${isFile ? '离线单文件版：不需要网站，也不需要联网；请及时导出收货包。' : storageIssue ? '本地存储未启用：请保持页面打开，导出后再关闭。' : 'iPhone 可“添加到主屏幕”。'}</p>`;
   }
 
+  function currentScrollY() {
+    return Math.max(0, window.scrollY || 0);
+  }
+
+  function resetListScrollMemory() {
+    state.listScrollY = null;
+    state.searchScrollY = null;
+  }
+
   function restoreListScroll() {
-    if (!Number.isFinite(state.listScrollY)) return;
-    window.scrollTo(0, state.listScrollY);
+    const y = state.search.trim() ? state.searchScrollY : state.listScrollY;
+    if (!Number.isFinite(y)) return;
+    window.scrollTo(0, y);
+  }
+
+  function showFirstSearchResult() {
+    const first = $('#view .list .item');
+    if (!first) { window.scrollTo(0, 0); return; }
+    const heading = first.parentElement && first.parentElement.previousElementSibling;
+    const anchor = heading || first;
+    const y = anchor.getBoundingClientRect().top + window.scrollY - 10;
+    window.scrollTo(0, Math.max(0, Math.round(y)));
+  }
+
+  let viewportFrame = 0;
+  function applyKeyboardInset() {
+    viewportFrame = 0;
+    const vv = window.visualViewport;
+    const search = $('#search');
+    let bottom = 0;
+    if (search && document.activeElement === search && vv && Math.abs(vv.scale - 1) < 0.01) {
+      const covered = window.innerHeight - vv.height - vv.offsetTop;
+      if (covered > 80) bottom = Math.ceil(covered);
+    }
+    document.documentElement.style.setProperty('--keyboard-inset', bottom + 'px');
+    document.documentElement.classList.toggle('keyboard-open', bottom > 0);
+  }
+  function syncKeyboardInset() {
+    if (viewportFrame) return;
+    viewportFrame = requestAnimationFrame(applyKeyboardInset);
   }
 
   function renderList(view) {
@@ -1167,6 +1206,7 @@
       state.photos = [];
       state.view = 'list';
       state.search = '';
+      resetListScrollMemory();
       state.lastZip = null;
       state.lastZipc = null;
       state.zipName = '';
@@ -1275,6 +1315,7 @@
       state.photos = photos;
       state.view = 'list';
       state.search = '';
+      resetListScrollMemory();
       state.lastZip = null;
       state.lastZipc = null;
       state.zipName = '';
@@ -1589,6 +1630,7 @@
       await persist();
       state.view = 'list';
       state.search = '';
+      resetListScrollMemory();
     } finally { unbusy(); }
     render();
     toast('已恢复 ' + state.items.length + ' 项、' + state.photos.length + ' 张照片');
@@ -2131,7 +2173,8 @@
     if (action === 'back-list') { state.view = 'list'; render(); restoreListScroll(); return; }
     if (action === 'open-photos') {
       const startCamera = el.dataset.camera === '1';
-      state.listScrollY = Math.max(0, window.scrollY || 0);
+      if (state.search.trim()) state.searchScrollY = currentScrollY();
+      else state.listScrollY = currentScrollY();
       state.selectedId = id || el.dataset.id;
       if (!getItem(state.selectedId)) return;
       state.view = 'photos';
@@ -2198,6 +2241,7 @@
       const search = $('#search');
       if (search) search.focus({ preventScroll: true });
       restoreListScroll();
+      syncKeyboardInset();
       return;
     }
     if (action === 'submit') { openSubmit(); return; }
@@ -2272,13 +2316,31 @@
 
   document.addEventListener('input', (e) => {
     if (e.target.id === 'search') {
+      const hadKeyword = !!state.search.trim();
+      if (!hadKeyword) state.listScrollY = currentScrollY();
       state.search = e.target.value;
+      state.searchScrollY = null;
       const pos = e.target.selectionStart;
       render();
       const s = $('#search');
-      if (s) { s.focus({ preventScroll: true }); s.setSelectionRange(pos, pos); }
+      if (s) {
+        s.focus({ preventScroll: true });
+        s.setSelectionRange(pos, pos);
+        if (state.search.trim()) showFirstSearchResult();
+        else if (hadKeyword) restoreListScroll();
+        syncKeyboardInset();
+      }
     }
   });
+
+  window.addEventListener('resize', syncKeyboardInset);
+  window.addEventListener('orientationchange', syncKeyboardInset);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', syncKeyboardInset);
+    window.visualViewport.addEventListener('scroll', syncKeyboardInset);
+  }
+  document.addEventListener('focusin', syncKeyboardInset);
+  document.addEventListener('focusout', syncKeyboardInset);
 
   $('#back-btn').addEventListener('click', () => {
     const restoreScroll = state.view === 'photos';
